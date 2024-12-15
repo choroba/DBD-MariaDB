@@ -5,12 +5,20 @@ use warnings;
 use utf8;
 
 use 5.008_001;
-use Config;
-use Getopt::Long;
-use ExtUtils::MakeMaker;
-use Data::Dumper;
-use Devel::CheckLib 1.12;
-use File::Spec;
+
+my $generate_only_mymeta;
+if ($ENV{DBD_MARIADB_GENERATE_ONLY_MYMETA} or grep { $_ eq '--generate-only-mymeta' } @ARGV) {
+  $generate_only_mymeta = 1;
+  goto generate_only_mymeta;
+}
+
+# Do not call "use" as it breaks $generate_only_mymeta usage
+require Config;
+require Getopt::Long;
+require ExtUtils::MakeMaker;
+require Data::Dumper;
+require Devel::CheckLib; Devel::CheckLib->import(); Devel::CheckLib->VERSION(1.12);
+require File::Spec;
 require DBI;
 require DBI::DBD;
 
@@ -284,8 +292,8 @@ print "Checking if libs and header files are available for compiling...\n";
 
 assert_lib(
   LIBS => (join ' ', @libdirs, $main_lib, @libs),
-  ccflags => (join ' ', $opt->{cflags}, ($Config{usedl} ? $Config{cccdlflags} : ())),
-  ldflags => (join ' ', @libdirs, @ldflags, ($Config{usedl} ? $Config{lddlflags} : ())),
+  ccflags => (join ' ', $opt->{cflags}, ($Config::Config{usedl} ? $Config::Config{cccdlflags} : ())),
+  ldflags => (join ' ', @libdirs, @ldflags, ($Config::Config{usedl} ? $Config::Config{lddlflags} : ())),
   header => \@mysql_headers,
   not_execute => 1,
 );
@@ -354,7 +362,7 @@ my $have_deinitialize_ssl = check_lib(
 my $have_problem_with_openssl = !check_lib(
   LIBS => (join ' ', @libdirs, $main_lib),
   ccflags => $opt->{cflags},
-  ldflags => (join ' ', @libdirs, @libs, @ldflags, $Config{perllibs}),
+  ldflags => (join ' ', @libdirs, @libs, @ldflags, $Config::Config{perllibs}),
   header => \@mysql_headers,
   function => << 'EOF'
 
@@ -514,9 +522,8 @@ $cflags .= " -DHAVE_GET_CHARSET_NUMBER" if $have_get_charset_number;
 $cflags .= " -DHAVE_GET_OPTION" if $have_get_option;
 $cflags .= " -DHAVE_DEINITIALIZE_SSL" if $have_deinitialize_ssl;
 $cflags .= " -DHAVE_PROBLEM_WITH_OPENSSL" if $have_problem_with_openssl;
-my %o =
+my %build_options =
   (
-    'NAME' => 'DBD::MariaDB',
     'INC' => $cflags,
     'dist' => {
       'SUFFIX' => ".gz",
@@ -542,6 +549,12 @@ my %o =
     'OBJECT' => '$(O_FILES)',
     'LIBS' => (join ' ', @libdirs, $main_lib, @libs),
     @ldflags ? (dynamic_lib => { OTHERLDFLAGS => (join ' ', @ldflags) }) : (),
+  );
+
+generate_only_mymeta:
+my %meta_options =
+  (
+    'NAME' => 'DBD::MariaDB',
     'VERSION_FROM' => 'lib/DBD/MariaDB.pm',
     ABSTRACT => 'MariaDB and MySQL driver for the Perl5 Database Interface (DBI)',
     AUTHOR => 'Pali <pali@cpan.org>',
@@ -690,6 +703,31 @@ my %o =
     },
   );
 
+if ($generate_only_mymeta) {
+  # cpanm for --installdeps --with-configure . phase requires that after running Makefile.PL there is present some Makefile
+  if (!-f 'Makefile') {
+    print "Generating an empty Makefile\n";
+    open my $fh, '>', 'Makefile' or die "Failed: $!\n";
+    print $fh <<EOF;
+all:
+	$^X Makefile.PL
+	\@echo "==> Your Makefile has been rebuilt. <=="
+	\@echo "==> Please rerun the make command.  <=="
+	false
+EOF
+  }
+  print "Writing MYMETA.yml and MYMETA.json\n";
+  # For generating MYMETA via MM it is required to have at least ExtUtils::MakeMaker 6.58 and CPAN::Meta 2.112580
+  require ExtUtils::MakeMaker;
+  ExtUtils::MakeMaker->VERSION(6.58);
+  require CPAN::Meta;
+  CPAN::Meta->VERSION(2.112580);
+  my $mm = MM->new(\%meta_options);
+  $mm->write_mymeta($mm->mymeta) or die "Failed\n";
+  exit 0;
+}
+
+my %o = (%build_options, %meta_options);
 WriteMakefile1(%o);
 exit 0;
 
@@ -745,6 +783,7 @@ Possible options are:
   --requireembsup        Require client library with embedded server support
   --mariadb_config       Synonym for --mysql_config, override it
   --mysql_config=<path>  Specify <path> for mariadb_config or mysql_config script
+  --generate-only-mymeta Generate only MYMETA.yml and MYMETA.json files
   --help                 Print this message and exit
 
 All options may be configured on the command line. If they are
@@ -858,12 +897,12 @@ sub Configure {
                 # we have to use libstdc++ to resolve linking problems
                 foreach my $add_ldflags (undef, '-lstdc++') {
                     my $ldflags = join ' ', @ldflags, (defined $add_ldflags ? $add_ldflags : ());
-                    if ($Config{usedl}) {
+                    if ($Config::Config{usedl}) {
                         # check that we can create a shared library (not executable)
                         check_lib(
                             LIBS => (join ' ', @libdirs, $main_lib),
-                            ldflags => (join ' ', @libdirs, $ldflags, $Config{lddlflags}),
-                            ccflags => (join ' ', $opt->{cflags}, $Config{cccdlflags}),
+                            ldflags => (join ' ', @libdirs, $ldflags, $Config::Config{lddlflags}),
+                            ccflags => (join ' ', $opt->{cflags}, $Config::Config{cccdlflags}),
                             header => \@mysql_headers,
                             function => $function,
                             not_execute => 1,
@@ -1018,7 +1057,7 @@ sub SearchFor {
 }
 
 package MY;
-sub postamble { return DBI::DBD::dbd_postamble(@_); }
+sub postamble { return if $generate_only_mymeta; return DBI::DBD::dbd_postamble(@_); }
 
 package main;
 
