@@ -375,6 +375,11 @@ jobs:
         uses: shogo82148/actions-setup-perl@v1
         with:
           perl-version: ${{ matrix.perl-version }}
+      - name: Setup server and client downloads cache
+        uses: actions/cache@v6
+        with:
+          path: ~/cache
+          key: cache-db-${{ matrix.server-version }}-${{ matrix.client-version }}
       - name: Download and Install MariaDB/MySQL server ${{ matrix.server-version }} and client ${{ matrix.client-version }}
         run: |
           if [ "${{ matrix.perl-version }}" = "system" ]; then
