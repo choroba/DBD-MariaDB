@@ -17,7 +17,7 @@ $dbh = DbiTestConnect($test_dsn, $test_user, $test_password,
   { RaiseError => 1, PrintError => 0 });
 $dbh->disconnect();
 
-plan tests => 30 * 2;
+plan tests => 47 * 2;
 
 for my $mariadb_server_prepare (0, 1) {
 $dbh= DBI->connect("$test_dsn;mariadb_server_prepare=$mariadb_server_prepare;mariadb_server_prepare_disable_fallback=1", $test_user, $test_password,
@@ -75,6 +75,30 @@ ok($dbh->{Active}, "checking for reactivated handle");
 
 $sth->finish();
 
+SKIP: {
+
+skip "Connection to Embedded server does not have socket", 9 if $dbh->{mariadb_hostinfo} eq 'Embedded';
+
+ok($sth = $dbh->prepare("SELECT 1 UNION SELECT 2"), "prepare statement");
+
+ok($sth->execute(), "execute prepared statement");
+
+ok(shutdown_mariadb_socket($dbh), "shutdown socket handle");
+
+ok(my $row1 = $sth->fetchrow_arrayref(), "implicitly reconnecting handle with fetching first row of prepared statement");
+is($row1->[0], 1, 'checking first row');
+
+ok($dbh->{Active}, "checking for reactivated handle");
+
+ok(my $row2 = $sth->fetchrow_arrayref(), "fetching second row of prepared statement");
+is($row2->[0], 2, 'checking second row');
+
+ok($dbh->{Active}, "checking for reactivated handle");
+
+$sth->finish();
+
+}
+
 ok($dbh->do("SET SESSION wait_timeout=1"), "set wait_timeout to 1");
 
 note("call perl sleep 2 for implicit disconnect due to wait_timeout");
@@ -92,6 +116,25 @@ note("call perl sleep 2 for implicit disconnect due to wait_timeout");
 sleep(2);
 
 ok($sth->execute(), "implicitly reconnecting handle with executing prepared statement");
+
+ok($dbh->{Active}, "checking for reactivated handle");
+
+$sth->finish();
+
+ok($sth = $dbh->prepare("SELECT 1 UNION SELECT 2"), "prepare statement");
+
+ok($sth->execute(), "execute prepared statement");
+
+note("call perl sleep 2 for implicit disconnect due to wait_timeout");
+sleep(2);
+
+ok(my $row1 = $sth->fetchrow_arrayref(), "implicitly reconnecting handle with fetching first row of prepared statement");
+is($row1->[0], 1, 'checking first row');
+
+ok($dbh->{Active}, "checking for reactivated handle");
+
+ok(my $row2 = $sth->fetchrow_arrayref(), "fetching second row of prepared statement");
+is($row2->[0], 2, 'checking second row');
 
 ok($dbh->{Active}, "checking for reactivated handle");
 
