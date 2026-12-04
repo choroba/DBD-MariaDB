@@ -58,7 +58,7 @@ install:
   - perl "-MExtUtils::MakeMaker 6.58" -e "" || cpanm --quiet --notest ExtUtils::MakeMaker@6.58
   - perl "-MCPAN::Meta 2.112580" -e "" || cpanm --quiet --notest CPAN::Meta@2.112580
   - set DBD_MARIADB_GENERATE_ONLY_MYMETA=1
-  - cpanm --quiet --notest --skip-satisfied --installdeps --with-configure --with-develop --with-recommends --with-suggests .
+  - cpanm --quiet --notest --skip-satisfied --installdeps --with-feature=configure --with-configure --with-develop --with-recommends --with-suggests .
   - set DBD_MARIADB_GENERATE_ONLY_MYMETA=
   - del /f Makefile
 
