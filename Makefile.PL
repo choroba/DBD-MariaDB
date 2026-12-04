@@ -702,6 +702,15 @@ my %meta_options =
       'Time::HiRes' => 0,
     },
   );
+$meta_options{META_MERGE}->{optional_features} = {
+  configure => {
+    description => 'configure phase',
+    prereqs => {
+      # MYMETA.yml format supports only 'runtime'
+      runtime => { requires => $meta_options{CONFIGURE_REQUIRES} },
+    },
+  },
+};
 
 if ($generate_only_mymeta) {
   # cpanm for --installdeps --with-configure . phase requires that after running Makefile.PL there is present some Makefile
